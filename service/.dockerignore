@@ -1,0 +1,50 @@
+# Dependencies
+node_modules
+npm-debug.log
+yarn-error.log
+
+# Environment and secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Documentation
+README.md
+SETUP-GOOGLE-AUTH.md
+*.md
+
+# Development files
+docker-compose.yml
+Makefile
+setup.sh
+trmnl-template.liquid
+trmnl-calendar.nomad.hcl
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Testing
+test
+tests
+*.test.js
+coverage
+
+# Build artifacts
+dist
+build
+*.log

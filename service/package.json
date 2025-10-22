@@ -1,0 +1,15 @@
+{
+  "name": "trmnl-long-calendar-service",
+  "version": "1.0.0",
+  "description": "6-month Google Calendar API for TRMNL",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "googleapis": "^128.0.0",
+    "dotenv": "^16.3.1"
+  }
+}
