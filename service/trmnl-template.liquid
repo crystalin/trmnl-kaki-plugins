@@ -1,14 +1,20 @@
-{% assign now_epoch = "now" | date: "%s" | plus: 0 %}
-{% assign today_str = "now" | date: "%Y-%m-%d" %}
-{% assign today_midnight = today_str | date: "%s" | plus: 0 %}
+{% comment %} --- Build a Paris-local clock from TRMNL's UTC + offset --- {% endcomment %}
+{% assign utc_now = trmnl.system.timestamp_utc | plus: 0 %}
+{% assign offset = trmnl.user.utc_offset | plus: 0 %}
+{% assign now_local = utc_now | plus: offset %}
+
+{% comment %} Local midnight today (as UTC epoch for comparisons) {% endcomment %}
+{% assign today_local_str = now_local | date: "%Y-%m-%d" %}
+{% assign today_midnight_utc = today_local_str | date: "%s" | minus: offset %}
+
 {% assign sorted = events | sort: "start" %}
 {% assign current_month_key = "" %}
 
 {% assign jours_fr = "dim|lun|mar|mer|jeu|ven|sam" | split: "|" %}
 {% assign mois_fr  = "janv|févr|mars|avr.|mai.|juin|juil|août|sept|oct.|nov.|déc." | split: "|" %}
 
-{% assign COL_W = 26 %} {%- comment -%} largeur de la colonne date+heure {%- endcomment -%}
-{% assign SYM_W = 3 %}  {%- comment -%} largeur de la colonne symbole {%- endcomment -%}
+{% assign COL_W = 26 %}
+{% assign SYM_W = 3 %}
 
 {% assign out = "" %}
 {% capture out %}{{ out }}<div style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace">
@@ -17,42 +23,50 @@
 {% endcapture %}
 
 {% for e in sorted %}
-  {% assign start_epoch = e.start | date: "%s" | plus: 0 %}
-  {% assign end_epoch   = e.end   | date: "%s" | plus: 0 %}
+  {% comment %} Parse event times as UTC epoch {% endcomment %}
+  {% assign start_utc = e.start | date: "%s" | plus: 0 %}
+  {% assign end_utc   = e.end   | date: "%s" | plus: 0 %}
 
   {% if e.all_day %}
-    {%- comment -%} all-day: end exclusif {%- endcomment -%}
-    {% assign duration_days = end_epoch | minus: start_epoch | divided_by: 86400 %}
+    {% comment %} --- All-day: bucket by LOCAL midnights (end exclusive) --- {% endcomment %}
+    {% assign start_local = start_utc | plus: offset %}
+    {% assign end_local   = end_utc   | plus: offset %}
+
+    {% assign start_local_day = start_local | date: "%Y-%m-%d" %}
+    {% assign end_local_day   = end_local   | date: "%Y-%m-%d" %}
+    {% assign start_local_mid_utc = start_local_day | date: "%s" | minus: offset %}
+    {% assign end_local_mid_utc   = end_local_day   | date: "%s" | minus: offset %}
+
+    {% assign duration_days = end_local_mid_utc | minus: start_local_mid_utc | divided_by: 86400 %}
     {% assign last_index = duration_days | minus: 1 %}
     {% if last_index < 0 %}{% assign last_index = 0 %}{% endif %}
 
     {% for i in (0..last_index) %}
-      {% assign offset = i | times: 86400 %}
-      {% assign day_epoch = start_epoch | plus: offset %}
+      {% assign offset_sec = i | times: 86400 %}
+      {% assign day_mid_utc = start_local_mid_utc | plus: offset_sec %}
+      {% if day_mid_utc < today_midnight_utc %}{% continue %}{% endif %}
+      {% assign day_local_epoch = day_mid_utc | plus: offset %}
 
-      {%- comment -%} ignorer jours passés {%- endcomment -%}
-      {% if day_epoch < today_midnight %}{% continue %}{% endif %}
-
-      {%- comment -%} Month header {%- endcomment -%}
-      {% assign month_key = day_epoch | date: "%Y-%m" %}
+      {% comment %} Month header (LOCAL) {% endcomment %}
+      {% assign month_key = day_local_epoch | date: "%Y-%m" %}
       {% if month_key != current_month_key %}
         {% unless current_month_key == "" %}
           {% capture out %}{{ out }}<hr style="border:0;border-top:1px solid #666;margin:6px 0">{% endcapture %}
         {% endunless %}
-        {% assign m_idx = day_epoch | date: "%m" | plus: 0 | minus: 1 %}
-        {% assign year_str = day_epoch | date: "%Y" %}
+        {% assign m_idx = day_local_epoch | date: "%m" | plus: 0 | minus: 1 %}
+        {% assign year_str = day_local_epoch | date: "%Y" %}
         {% capture out %}{{ out }}<strong>{{ mois_fr[m_idx] }} {{ year_str }}</strong><br>{% endcapture %}
         {% assign current_month_key = month_key %}
       {% endif %}
 
-      {%- comment -%} Build date label (FR) {%- endcomment -%}
-      {% assign w = day_epoch | date: "%w" | plus: 0 %}
-      {% assign d = day_epoch | date: "%d" %}
-      {% assign m_idx = day_epoch | date: "%m" | plus: 0 | minus: 1 %}
+      {% comment %} Date label (FR) {% endcomment %}
+      {% assign w = day_local_epoch | date: "%w" | plus: 0 %}
+      {% assign d = day_local_epoch | date: "%d" %}
+      {% assign m_idx = day_local_epoch | date: "%m" | plus: 0 | minus: 1 %}
       {% assign date_label = jours_fr[w] | append: " " | append: d | append: " " | append: mois_fr[m_idx] | append: " (journée)" %}
 
-      {%- comment -%} Symbol column: ★ for today, +1..+7 then blank {%- endcomment -%}
-      {% assign day_diff = day_epoch | minus: today_midnight | divided_by: 86400 %}
+      {% comment %} Symbol: ★ today, +1..+7 else blank {% endcomment %}
+      {% assign day_diff = day_mid_utc | minus: today_midnight_utc | divided_by: 86400 %}
       {% if day_diff == 0 %}
         {% assign sym = "★" %}
       {% elsif day_diff > 0 and day_diff <= 7 %}
@@ -70,7 +84,7 @@
         {% assign sym_html = sym | append: sym_pad | append: "&nbsp;" %}
       {% endif %}
 
-      {%- comment -%} Right padding to align titles {%- endcomment -%}
+      {% comment %} Right padding to align titles {% endcomment %}
       {% assign left_len = date_label | size %}
       {% assign pad_len = COL_W | minus: left_len %}
       {% if pad_len < 1 %}{% assign pad_len = 1 %}{% endif %}
@@ -80,55 +94,57 @@
     {% endfor %}
 
   {% else %}
-    {%- comment -%} Timed (expand across days) {%- endcomment -%}
-    {% assign start_day = e.start | date: "%Y-%m-%d" %}
-    {% assign end_day   = e.end   | date: "%Y-%m-%d" %}
-    {% assign start_day_epoch = start_day | date: "%s" | plus: 0 %}
-    {% assign end_day_epoch   = end_day   | date: "%s" | plus: 0 %}
-    {% assign span_days = end_day_epoch | minus: start_day_epoch | divided_by: 86400 | plus: 1 %}
+    {% comment %} --- Timed: compute LOCAL spans and bucket by LOCAL midnights --- {% endcomment %}
+    {% assign start_local = start_utc | plus: offset %}
+    {% assign end_local   = end_utc   | plus: offset %}
+
+    {% assign start_local_day = start_local | date: "%Y-%m-%d" %}
+    {% assign end_local_day   = end_local   | date: "%Y-%m-%d" %}
+    {% assign start_local_mid_utc = start_local_day | date: "%s" | minus: offset %}
+    {% assign end_local_mid_utc   = end_local_day   | date: "%s" | minus: offset %}
+
+    {% assign span_days = end_local_mid_utc | minus: start_local_mid_utc | divided_by: 86400 | plus: 1 %}
     {% assign last_index = span_days | minus: 1 %}
 
-    {% assign start_time_str = e.start | date: "%H:%M" %}
-    {% assign end_time_str   = e.end   | date: "%H:%M" %}
+    {% assign start_time_str = start_local | date: "%H:%M" %}
+    {% assign end_time_str   = end_local   | date: "%H:%M" %}
 
     {% for i in (0..last_index) %}
-      {% assign offset = i | times: 86400 %}
-      {% assign day_epoch = start_day_epoch | plus: offset %}
+      {% assign offset_sec = i | times: 86400 %}
+      {% assign day_mid_utc = start_local_mid_utc | plus: offset_sec %}
+      {% if day_mid_utc < today_midnight_utc %}{% continue %}{% endif %}
+      {% assign day_local_epoch = day_mid_utc | plus: offset %}
 
-      {%- comment -%} ignorer jours passés {%- endcomment -%}
-      {% if day_epoch < today_midnight %}{% continue %}{% endif %}
-
-      {%- comment -%} Month header {%- endcomment -%}
-      {% assign month_key = day_epoch | date: "%Y-%m" %}
+      {% comment %} Month header (LOCAL) {% endcomment %}
+      {% assign month_key = day_local_epoch | date: "%Y-%m" %}
       {% if month_key != current_month_key %}
         {% unless current_month_key == "" %}
           {% capture out %}{{ out }}<hr style="border:0;border-top:1px solid #666;margin:6px 0">{% endcapture %}
         {% endunless %}
-        {% assign m_idx = day_epoch | date: "%m" | plus: 0 | minus: 1 %}
-        {% assign year_str = day_epoch | date: "%Y" %}
+        {% assign m_idx = day_local_epoch | date: "%m" | plus: 0 | minus: 1 %}
+        {% assign year_str = day_local_epoch | date: "%Y" %}
         {% capture out %}{{ out }}<strong>{{ mois_fr[m_idx] }} {{ year_str }}</strong><br>{% endcapture %}
         {% assign current_month_key = month_key %}
       {% endif %}
 
-      {%- comment -%} Day label + time part {%- endcomment -%}
-      {% assign w = day_epoch | date: "%w" | plus: 0 %}
-      {% assign d = day_epoch | date: "%d" %}
-      {% assign m_idx = day_epoch | date: "%m" | plus: 0 | minus: 1 %}
-
-      {% if day_epoch == start_day_epoch and day_epoch == end_day_epoch %}
+      {% comment %} Time label for the day slice {% endcomment %}
+      {% if day_mid_utc == start_local_mid_utc and day_mid_utc == end_local_mid_utc %}
         {% assign time_part = start_time_str | append: "–" | append: end_time_str %}
-      {% elsif day_epoch == start_day_epoch %}
+      {% elsif day_mid_utc == start_local_mid_utc %}
         {% assign time_part = start_time_str | append: "–…" %}
-      {% elsif day_epoch == end_day_epoch %}
+      {% elsif day_mid_utc == end_local_mid_utc %}
         {% assign time_part = "…–" | append: end_time_str %}
       {% else %}
         {% assign time_part = "↔" %}
       {% endif %}
 
+      {% assign w = day_local_epoch | date: "%w" | plus: 0 %}
+      {% assign d = day_local_epoch | date: "%d" %}
+      {% assign m_idx = day_local_epoch | date: "%m" | plus: 0 | minus: 1 %}
       {% assign date_label = jours_fr[w] | append: " " | append: d | append: " " | append: mois_fr[m_idx] | append: " " | append: time_part %}
 
-      {%- comment -%} Symbol column {%- endcomment -%}
-      {% assign day_diff = day_epoch | minus: today_midnight | divided_by: 86400 %}
+      {% comment %} Symbol column {% endcomment %}
+      {% assign day_diff = day_mid_utc | minus: today_midnight_utc | divided_by: 86400 %}
       {% if day_diff == 0 %}
         {% assign sym = "★" %}
       {% elsif day_diff > 0 and day_diff <= 7 %}
@@ -146,7 +162,7 @@
         {% assign sym_html = sym | append: sym_pad | append: "&nbsp;" %}
       {% endif %}
 
-      {%- comment -%} Right padding to align titles {%- endcomment -%}
+      {% comment %} Right padding to align titles {% endcomment %}
       {% assign left_len = date_label | size %}
       {% assign pad_len = COL_W | minus: left_len %}
       {% if pad_len < 1 %}{% assign pad_len = 1 %}{% endif %}
