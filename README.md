@@ -4,16 +4,19 @@ Self-hosted TRMNL plugins for custom integrations with your e-ink display.
 
 ## Plugins
 
-### Long Calendar
+### Kaki Dashboard
 
-6-month Google Calendar view plugin for TRMNL displays.
+Unified dashboard combining Google Calendar events and Home Assistant sensor status for TRMNL displays.
 
 **Features:**
-- Fetches events up to 6 months ahead
+- 6-month Google Calendar view with timezone support
+- Home Assistant sensor integration (door/gate status)
+- Notification bar showing open doors/gates
 - Supports all-day and timed events
 - Secure API key authentication
 - OAuth 2.0 Google Calendar integration
 - Docker/Nomad deployment ready
+- Backward compatible (works without Home Assistant)
 
 **Quick Start:**
 
@@ -35,9 +38,9 @@ npm start
 
 ## Deployment Options
 
-- **Docker:** `docker build -t trmnl-calendar service/`
+- **Docker:** `docker build -t trmnl-kaki-dashboard service/`
 - **Docker Compose:** `cd service && docker-compose up`
-- **Nomad:** Use provided `service/trmnl-calendar.nomad.hcl`
+- **Nomad:** Use provided `service/trmnl-kaki-dashboard.nomad.hcl`
 - **Cloud Platforms:** Railway, Render, Vercel
 
 ## TRMNL Configuration
@@ -49,10 +52,24 @@ npm start
 5. Add auth header: `Authorization: Bearer YOUR_API_KEY`
 6. Use `service/trmnl-template.liquid` for markup
 
+## Home Assistant Integration (Optional)
+
+To display sensor status (doors/gates):
+
+1. Create a Long-Lived Access Token in Home Assistant (`/profile`)
+2. Add to `.env`:
+   ```
+   HA_URL=https://ha.kaki.dev
+   HA_ACCESS_TOKEN=your-token
+   HA_SENSORS=binary_sensor.door1,binary_sensor.door2
+   ```
+3. Restart service - sensors will appear as 🚪 icons when open
+
 ## Security
 
 - API key authentication for calendar endpoint
 - OAuth 2.0 refresh tokens stored securely
+- Home Assistant Bearer token authentication
 - Health endpoint publicly accessible for monitoring
 - Detailed request logging with masked credentials
 
