@@ -18,6 +18,22 @@
 
 {% assign out = "" %}
 {% capture out %}{{ out }}<div style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace">
+{% comment %} --- Home Assistant Sensor Status Bar --- {% endcomment %}
+{% if home_assistant.enabled %}
+  {% if home_assistant.error %}
+    <div style="margin-bottom:8px">⚠️ Capteurs HA indisponibles</div>
+  {% else %}
+    {% assign open_sensors = "" %}
+    {% for sensor in home_assistant.sensors %}
+      {% if sensor.state == "on" %}
+        {% assign open_sensors = open_sensors | append: "🚪 " %}
+      {% endif %}
+    {% endfor %}
+    {% if open_sensors != "" %}
+      <div style="margin-bottom:8px;font-weight:bold">{{ open_sensors }}</div>
+    {% endif %}
+  {% endif %}
+{% endif %}
 <strong>Événements à venir</strong><br>
 <hr style="border:0;border-top:1px solid #666;margin:6px 0">
 {% endcapture %}

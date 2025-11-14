@@ -1,9 +1,14 @@
 require('dotenv').config();
 const express = require('express');
 const { google } = require('googleapis');
+const fetch = require('node-fetch');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+const HA_URL = process.env.HA_URL;
+const HA_ACCESS_TOKEN = process.env.HA_ACCESS_TOKEN;
+const HA_SENSORS = process.env.HA_SENSORS ? process.env.HA_SENSORS.split(',').map(s => s.trim()) : [];
 
 app.use((req, res, next) => {
   const timestamp = new Date().toISOString();
@@ -46,6 +51,47 @@ oauth2Client.setCredentials({
 
 const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
 
+async function fetchHomeAssistantSensors() {
+  if (!HA_URL || !HA_ACCESS_TOKEN || HA_SENSORS.length === 0) {
+    return { enabled: false, sensors: [] };
+  }
+
+  try {
+    const sensorPromises = HA_SENSORS.map(async (entityId) => {
+      const response = await fetch(`${HA_URL}/api/states/${entityId}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${HA_ACCESS_TOKEN}`,
+          'Content-Type': 'application/json'
+        },
+        timeout: 5000
+      });
+
+      if (!response.ok) {
+        console.error(`Failed to fetch sensor ${entityId}: ${response.status}`);
+        return null;
+      }
+
+      const data = await response.json();
+      return {
+        entity_id: data.entity_id,
+        state: data.state,
+        friendly_name: data.attributes?.friendly_name || entityId,
+        last_changed: data.last_changed
+      };
+    });
+
+    const sensors = await Promise.all(sensorPromises);
+    return {
+      enabled: true,
+      sensors: sensors.filter(s => s !== null)
+    };
+  } catch (error) {
+    console.error('Error fetching Home Assistant sensors:', error.message);
+    return { enabled: true, error: true, sensors: [] };
+  }
+}
+
 const requireApiKey = (req, res, next) => {
   const apiKey = process.env.API_KEY;
 
@@ -83,16 +129,19 @@ app.get('/calendar', requireApiKey, async (req, res) => {
     const sixMonthsLater = new Date();
     sixMonthsLater.setMonth(sixMonthsLater.getMonth() + 6);
 
-    const response = await calendar.events.list({
-      calendarId: process.env.CALENDAR_ID || 'primary',
-      timeMin: now.toISOString(),
-      timeMax: sixMonthsLater.toISOString(),
-      singleEvents: true,
-      orderBy: 'startTime',
-      maxResults: 2500
-    });
+    const [calendarResponse, sensorData] = await Promise.all([
+      calendar.events.list({
+        calendarId: process.env.CALENDAR_ID || 'primary',
+        timeMin: now.toISOString(),
+        timeMax: sixMonthsLater.toISOString(),
+        singleEvents: true,
+        orderBy: 'startTime',
+        maxResults: 2500
+      }),
+      fetchHomeAssistantSensors()
+    ]);
 
-    const events = response.data.items.map(event => ({
+    const events = calendarResponse.data.items.map(event => ({
       summary: event.summary || 'Busy',
       description: event.description || '',
       start: event.start.dateTime || event.start.date,
@@ -108,7 +157,8 @@ app.get('/calendar', requireApiKey, async (req, res) => {
       time_range: {
         from: now.toISOString(),
         to: sixMonthsLater.toISOString()
-      }
+      },
+      home_assistant: sensorData
     });
   } catch (error) {
     console.error('Error fetching calendar:', error);

@@ -1,7 +1,7 @@
 {
-  "name": "trmnl-long-calendar-service",
-  "version": "1.0.0",
-  "description": "6-month Google Calendar API for TRMNL",
+  "name": "trmnl-kaki-dashboard",
+  "version": "2.0.0",
+  "description": "Kaki Dashboard for TRMNL - Calendar and Home Assistant sensors",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
@@ -10,6 +10,7 @@
   "dependencies": {
     "express": "^4.18.2",
     "googleapis": "^128.0.0",
-    "dotenv": "^16.3.1"
+    "dotenv": "^16.3.1",
+    "node-fetch": "^2.7.0"
   }
 }
